@@ -1,14 +1,14 @@
-namespace Application.Interfaces;
-using Domain.Models;
 using Application.DTOs;
+using Application.Filters;
+using Application.Responses;
+
+namespace Application.Interfaces;
 
 public interface IDepartmentServer
 {
-    Task<List<Department>> GetDepartments();
-    Task<Department> GetDepartment(int id);
-    Task<bool> AddDepartment(DepartmentDto DepartmentDto);
-    Task<bool> UpdateDepartment(DepartmentDto DepartmentDto);
-    Task<bool> DeleteDepartment(int id);
-    
-
+    Task<PagedResponse<GetDepartmentDto>> GetDepartmentsAsync(DepartmentFilter filter, CancellationToken cancellationToken);
+    Task<ApiResponse<GetDepartmentDto>> GetDepartmentAsync(int id, CancellationToken cancellationToken);
+    Task<ApiResponse<GetDepartmentDto>> AddDepartmentAsync(CreateDepartmentDto dto, CancellationToken cancellationToken);
+    Task<ApiResponse<GetDepartmentDto>> UpdateDepartmentAsync(int id, UpdateDepartmentDto dto, CancellationToken cancellationToken);
+    Task<ApiResponse<bool>> DeleteDepartmentAsync(int id, CancellationToken cancellationToken);
 }

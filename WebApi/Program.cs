@@ -1,11 +1,11 @@
 using Application.Interfaces;
 using Application.Servers;
-using Domain.Interfaces;
-using Infrastructure.Data;
-using Infrastructure.Repositories;
-using Microsoft.EntityFrameworkCore;
+using Infrastructure;
+using Infrastructure.Auth;
 using Serilog;
+using WebApi.Extensions;
 using WebApi.Middlewares;
+using WebApi.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -20,16 +20,17 @@ builder.Host.UseSerilog((_, loggerConfiguration) => loggerConfiguration
         Path.Combine(logDirectory, "log-.txt"),
         rollingInterval: RollingInterval.Day));
 
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .ConfigureApiBehaviorOptions(options =>
+    {
+        options.InvalidModelStateResponseFactory = context => context.ModelState.ToValidationErrorResult();
+    });
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
-builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
-builder.Services.AddScoped<IDepartmentRepository, DepartmentRepository>();
-builder.Services.AddScoped<IEmployeeRepository, EmployeeReposiyory>();
-builder.Services.AddScoped<ILeaveRequestRepository, LeaveRequestRepository>();
-builder.Services.AddScoped<IPositionRepository, PositionRepository>();
+builder.Services.AddSwaggerWithJwt();
+builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddAppAuthorization();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<IDepartmentServer, DepartmentService>();
 builder.Services.AddScoped<IEmployeeServer, EmployeeService>();
 builder.Services.AddScoped<ILeaveRequestServer, LeaveRequestService>();
@@ -37,12 +38,17 @@ builder.Services.AddScoped<IPositionServer, PositionService>();
 
 var app = builder.Build();
 
+await app.Services.SeedIdentityAsync();
+
 
     app.UseSwagger();
     app.UseSwaggerUI();
 
 
 app.UseMiddleware<RequestLoggingMiddleware>();
+app.UseMiddleware<ErrorHandlingMiddleware>();
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
 
 

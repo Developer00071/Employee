@@ -1,71 +1,61 @@
-using System.Net;
+using Application.Constants;
+using Application.DTOs;
+using Application.Filters;
 using Application.Interfaces;
 using Application.Responses;
-using Domain.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WebApi.Extensions;
 
 namespace WebApi.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class PositionController(
-    IPositionServer positionServer,
-    ILogger<PositionController> logger) : ControllerBase
+[Authorize]
+public class PositionController(IPositionServer positionServer) : ControllerBase
 {
-    private readonly IPositionServer _positionServer = positionServer;
-    private readonly ILogger<PositionController> _logger = logger;
-
     [HttpGet]
-    public async Task<ApiResponse<List<Position>>> GetPositions()
+    public async Task<ActionResult<PagedResponse<GetPositionDto>>> GetPositions(
+        [FromQuery] PositionFilter filter,
+        CancellationToken cancellationToken)
     {
-        _logger.LogInformation("Getting all positions.");
-        var positions = await _positionServer.GetPositions();
-        _logger.LogInformation("Retrieved {Count} positions.", positions.Count);
-        return new ApiResponse<List<Position>>(HttpStatusCode.OK, "Positions retrieved.", positions);
+        var response = await positionServer.GetPositionsAsync(filter, cancellationToken);
+        return response.ToActionResult();
     }
 
     [HttpGet("{id:int}")]
-    public async Task<ApiResponse<Position>> GetPosition(int id)
+    public async Task<ActionResult<ApiResponse<GetPositionDto>>> GetPosition(int id, CancellationToken cancellationToken)
     {
-        _logger.LogInformation("Getting position with ID {PositionId}.", id);
-        var position = await _positionServer.GetPosition(id);
-        if (position is null)
-        {
-            _logger.LogWarning("Position with ID {PositionId} was not found.", id);
-            return new ApiResponse<Position>(HttpStatusCode.NotFound, "Position not found.", null);
-        }
-
-        return new ApiResponse<Position>(HttpStatusCode.OK, "Position retrieved.", position);
+        var response = await positionServer.GetPositionAsync(id, cancellationToken);
+        return response.ToActionResult();
     }
 
     [HttpPost]
-    public async Task<ApiResponse<bool>> AddPosition([FromBody] Position position)
+    [Authorize(Policy = Policies.ManageStaff)]
+    public async Task<ActionResult<ApiResponse<GetPositionDto>>> AddPosition(
+        [FromBody] CreatePositionDto dto,
+        CancellationToken cancellationToken)
     {
-        var result = await _positionServer.AddPosition(position);
-        _logger.LogInformation("Add position operation completed with result {Result}.", result);
-        var statusCode = result ? HttpStatusCode.Created : HttpStatusCode.BadRequest;
-        var message = result ? "Position added." : "Position was not added.";
-        return new ApiResponse<bool>(statusCode, message, result);
+        var response = await positionServer.AddPositionAsync(dto, cancellationToken);
+        return response.ToActionResult();
     }
 
     [HttpPut("{id:int}")]
-    public async Task<ApiResponse<bool>> UpdatePosition(int id, [FromBody] Position position)
+    [Authorize(Policy = Policies.ManageStaff)]
+    public async Task<ActionResult<ApiResponse<GetPositionDto>>> UpdatePosition(
+        int id,
+        [FromBody] UpdatePositionDto dto,
+        CancellationToken cancellationToken)
     {
-        position.Id = id;
-        var result = await _positionServer.UpdatePosition(position);
-        _logger.LogInformation("Update position operation for ID {PositionId} completed with result {Result}.", id, result);
-        var statusCode = result ? HttpStatusCode.OK : HttpStatusCode.NotFound;
-        var message = result ? "Position updated." : "Position was not found.";
-        return new ApiResponse<bool>(statusCode, message, result);
+        var response = await positionServer.UpdatePositionAsync(id, dto, cancellationToken);
+        return response.ToActionResult();
     }
 
     [HttpDelete("{id:int}")]
-    public async Task<ApiResponse<bool>> DeletePosition(int id)
+    [Authorize(Policy = Policies.ManageStaff)]
+    public async Task<ActionResult<ApiResponse<bool>>> DeletePosition(int id, CancellationToken cancellationToken)
     {
-        var result = await _positionServer.DeletePosition(id);
-        _logger.LogInformation("Delete position operation for ID {PositionId} completed with result {Result}.", id, result);
-        var statusCode = result ? HttpStatusCode.OK : HttpStatusCode.NotFound;
-        var message = result ? "Position deleted." : "Position was not found.";
-        return new ApiResponse<bool>(statusCode, message, result);
+        var response = await positionServer.DeletePositionAsync(id, cancellationToken);
+        return response.ToActionResult();
     }
 }

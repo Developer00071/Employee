@@ -1,6 +1,6 @@
 namespace Application.DTOs;
 
-public class EmployeeDto
+public class UpdateEmployeeDto
 {
     public string FirstName { get; set; } = null!;
     public string LastName { get; set; } = null!;
@@ -9,5 +9,6 @@ public class EmployeeDto
     public DateTime Hiredate { get; set; }
     public decimal Salary { get; set; }
     public bool IsActive { get; set; }
-    
+    public int DepartmentId { get; set; }
+    public int PositionId { get; set; }
 }

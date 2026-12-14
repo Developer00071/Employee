@@ -1,43 +1,60 @@
-namespace Infrastructure.Repositories;
-
-using Domain.Interfaces;
+using Application.Filters;
+using Application.Interfaces.Repositories;
 using Domain.Models;
 using Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
+namespace Infrastructure.Repositories;
+
 public class PositionRepository(AppDbContext appDbContext) : IPositionRepository
 {
-    public async Task<bool> AddPosition(Position Position)
+    public async Task<(List<Position> Items, int TotalRecords)> GetPositionsAsync(
+        PositionFilter filter,
+        CancellationToken cancellationToken)
     {
-        await appDbContext.Positions.AddAsync(Position);
-        return await appDbContext.SaveChangesAsync() > 0;
-    }
+        var query = appDbContext.Positions.AsNoTracking();
 
-    public async Task<bool> DeletePosition(int id)
-    {
-        var position = await appDbContext.Positions.FindAsync(id);
-        if (position is null)
+        if (!string.IsNullOrWhiteSpace(filter.Title))
         {
-            return false;
+            query = query.Where(p => EF.Functions.ILike(p.Title, $"%{filter.Title.Trim()}%"));
         }
 
-        appDbContext.Positions.Remove(position);
-        return await appDbContext.SaveChangesAsync() > 0;
+        var totalRecords = await query.CountAsync(cancellationToken);
+
+        var items = await query
+            .OrderBy(p => p.Title)
+            .ThenBy(p => p.Id)
+            .Skip((filter.PageNumber - 1) * filter.PageSize)
+            .Take(filter.PageSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, totalRecords);
     }
 
-    public async Task<Position> GetPosition(int id)
+    public Task<Position?> GetPositionAsync(int id, CancellationToken cancellationToken)
     {
-        return (await appDbContext.Positions.FindAsync(id))!;
+        return appDbContext.Positions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(entity => entity.Id == id, cancellationToken);
     }
 
-    public async Task<List<Position>> GetPositions()
+    public async Task<bool> AddPositionAsync(Position entity, CancellationToken cancellationToken)
     {
-        return await appDbContext.Positions.ToListAsync();
+        await appDbContext.Positions.AddAsync(entity, cancellationToken);
+        return await appDbContext.SaveChangesAsync(cancellationToken) > 0;
     }
 
-    public async Task<bool> UpdatePosition(Position Position)
+    public async Task<bool> UpdatePositionAsync(Position entity, CancellationToken cancellationToken)
     {
-        appDbContext.Positions.Update(Position);
-        return await appDbContext.SaveChangesAsync() > 0;
+        appDbContext.Positions.Update(entity);
+        return await appDbContext.SaveChangesAsync(cancellationToken) > 0;
+    }
+
+    public async Task<bool> DeletePositionAsync(int id, CancellationToken cancellationToken)
+    {
+        var deletedRows = await appDbContext.Positions
+            .Where(entity => entity.Id == id)
+            .ExecuteDeleteAsync(cancellationToken);
+        return deletedRows > 0;
     }
 }

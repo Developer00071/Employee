@@ -1,43 +1,78 @@
-namespace Infrastructure.Repositories;
-
-using Domain.Interfaces;
+using Application.Filters;
+using Application.Interfaces.Repositories;
 using Domain.Models;
 using Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
+namespace Infrastructure.Repositories;
+
 public class EmployeeReposiyory(AppDbContext appDbContext) : IEmployeeRepository
 {
-    public async Task<bool> AddEmployee(Employee Employee)
+    public async Task<(List<Employee> Items, int TotalRecords)> GetEmployeesAsync(
+        EmployeeFilter filter,
+        CancellationToken cancellationToken)
     {
-        await appDbContext.Employees.AddAsync(Employee);
-        return await appDbContext.SaveChangesAsync() > 0;
-    }
+        var query = appDbContext.Employees.AsNoTracking();
 
-    public async Task<bool> DeleteEmployee(int id)
-    {
-        var employee = await appDbContext.Employees.FindAsync(id);
-        if (employee is null)
+        if (!string.IsNullOrWhiteSpace(filter.Search))
         {
-            return false;
+            var pattern = $"%{filter.Search.Trim()}%";
+            query = query.Where(e =>
+                EF.Functions.ILike(e.FirstName!, pattern) ||
+                EF.Functions.ILike(e.LastName!, pattern) ||
+                EF.Functions.ILike(e.Email!, pattern));
         }
 
-        appDbContext.Employees.Remove(employee);
-        return await appDbContext.SaveChangesAsync() > 0;
+        if (filter.DepartmentId.HasValue)
+        {
+            query = query.Where(e => e.DepartmentId == filter.DepartmentId.Value);
+        }
+
+        if (filter.PositionId.HasValue)
+        {
+            query = query.Where(e => e.PositionId == filter.PositionId.Value);
+        }
+
+        if (filter.IsActive.HasValue)
+        {
+            query = query.Where(e => e.IsActive == filter.IsActive.Value);
+        }
+
+        var totalRecords = await query.CountAsync(cancellationToken);
+
+        var items = await query
+            .OrderBy(e => e.Id)
+            .Skip((filter.PageNumber - 1) * filter.PageSize)
+            .Take(filter.PageSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, totalRecords);
     }
 
-    public async Task<Employee> GetEmployee(int id)
+    public Task<Employee?> GetEmployeeAsync(int id, CancellationToken cancellationToken)
     {
-        return (await appDbContext.Employees.FindAsync(id))!;
+        return appDbContext.Employees
+            .AsNoTracking()
+            .FirstOrDefaultAsync(entity => entity.Id == id, cancellationToken);
     }
 
-    public async Task<List<Employee>> GetEmployees()
+    public async Task<bool> AddEmployeeAsync(Employee entity, CancellationToken cancellationToken)
     {
-        return await appDbContext.Employees.ToListAsync();
+        await appDbContext.Employees.AddAsync(entity, cancellationToken);
+        return await appDbContext.SaveChangesAsync(cancellationToken) > 0;
     }
 
-    public async Task<bool> UpdateEmployee(Employee Employee)
+    public async Task<bool> UpdateEmployeeAsync(Employee entity, CancellationToken cancellationToken)
     {
-        appDbContext.Employees.Update(Employee);
-        return await appDbContext.SaveChangesAsync() > 0;
+        appDbContext.Employees.Update(entity);
+        return await appDbContext.SaveChangesAsync(cancellationToken) > 0;
+    }
+
+    public async Task<bool> DeleteEmployeeAsync(int id, CancellationToken cancellationToken)
+    {
+        var deletedRows = await appDbContext.Employees
+            .Where(entity => entity.Id == id)
+            .ExecuteDeleteAsync(cancellationToken);
+        return deletedRows > 0;
     }
 }

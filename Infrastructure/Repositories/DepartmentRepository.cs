@@ -1,54 +1,60 @@
-namespace Infrastructure.Repositories;
-
-using Domain.Interfaces;
+using Application.Filters;
+using Application.Interfaces.Repositories;
 using Domain.Models;
 using Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-public class DepartmentRepository(AppDbContext _AppDbContext): IDepartmentRepository
+namespace Infrastructure.Repositories;
+
+public class DepartmentRepository(AppDbContext appDbContext) : IDepartmentRepository
 {
-    public async Task<bool> AddDepartment(Department Department)
+    public async Task<(List<Department> Items, int TotalRecords)> GetDepartmentsAsync(
+        DepartmentFilter filter,
+        CancellationToken cancellationToken)
     {
-        await _AppDbContext.Departments.AddAsync(Department);
-        return await _AppDbContext.SaveChangesAsync() > 0;
-    }
+        var query = appDbContext.Departments.AsNoTracking();
 
-
-    public async Task<bool> DeleteDepartment(int id)
-    {
-        var department = await _AppDbContext.Departments.FindAsync(id);
-        if (department is null)
+        if (!string.IsNullOrWhiteSpace(filter.Name))
         {
-            return false;
+            query = query.Where(d => EF.Functions.ILike(d.Name, $"%{filter.Name.Trim()}%"));
         }
 
-        _AppDbContext.Departments.Remove(department);
-        return await _AppDbContext.SaveChangesAsync() > 0;
+        var totalRecords = await query.CountAsync(cancellationToken);
+
+        var items = await query
+            .OrderBy(d => d.Name)
+            .ThenBy(d => d.Id)
+            .Skip((filter.PageNumber - 1) * filter.PageSize)
+            .Take(filter.PageSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, totalRecords);
     }
 
-    
-
-
-    public async Task<Department> GetDepartment(int id)
+    public Task<Department?> GetDepartmentAsync(int id, CancellationToken cancellationToken)
     {
-        return (await _AppDbContext.Departments.FindAsync(id))!;
+        return appDbContext.Departments
+            .AsNoTracking()
+            .FirstOrDefaultAsync(entity => entity.Id == id, cancellationToken);
     }
 
-    
-
-
-    public async Task<List<Department>> GetDepartments()
+    public async Task<bool> AddDepartmentAsync(Department entity, CancellationToken cancellationToken)
     {
-        return await _AppDbContext.Departments.ToListAsync();
+        await appDbContext.Departments.AddAsync(entity, cancellationToken);
+        return await appDbContext.SaveChangesAsync(cancellationToken) > 0;
     }
 
-   
-
-
-    public async Task<bool> UpdateDepartment(Department Departments)
+    public async Task<bool> UpdateDepartmentAsync(Department entity, CancellationToken cancellationToken)
     {
-        _AppDbContext.Departments.Update(Departments);
-        return await _AppDbContext.SaveChangesAsync() > 0;
+        appDbContext.Departments.Update(entity);
+        return await appDbContext.SaveChangesAsync(cancellationToken) > 0;
     }
-    
+
+    public async Task<bool> DeleteDepartmentAsync(int id, CancellationToken cancellationToken)
+    {
+        var deletedRows = await appDbContext.Departments
+            .Where(entity => entity.Id == id)
+            .ExecuteDeleteAsync(cancellationToken);
+        return deletedRows > 0;
+    }
 }
